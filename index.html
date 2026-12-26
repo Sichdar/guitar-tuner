@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tuner</title>
+<meta name="description" content="A simple guitar and bass tuner.">
+<meta name="theme-color" content="#14171c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tuner">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root { --bg: #14171c; --panel: #232830; --text: #f4f5f7; --soft: #a3abb8; --off: #ffb347; --good: #35d07f; }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overscroll-behavior: none; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation; transition: background .2s; }
+  body.good { background: #0d3a24; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  button:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+  main { height: 100vh; height: 100dvh; max-width: 520px; margin: auto; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+    padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 24px); }
+
+  .switch { display: grid; grid-template-columns: 1fr 1fr; background: var(--panel); border-radius: 16px; padding: 5px; }
+  .switch button { min-height: 50px; border-radius: 12px; font-size: 19px; font-weight: 600; color: var(--soft); }
+  .switch button[aria-pressed=true] { background: var(--text); color: #14171c; }
+
+  .reading { text-align: center; }
+  #note { font-size: min(46vw, 30vh, 230px); line-height: 1; font-weight: 700; color: var(--soft); opacity: .35; }
+  .live #note { color: var(--off); opacity: 1; }
+  .good #note { color: var(--good); }
+  .meter { position: relative; height: 48px; margin: 14px 12px; }
+  .meter::before { content: ""; position: absolute; inset: 21px 0; border-radius: 3px; background: #3b424e; }
+  .meter i { position: absolute; left: 50%; top: 0; width: 44px; height: 48px; margin-left: -22px; border: 3px solid var(--soft); border-radius: 24px; }
+  #dot { position: absolute; left: 50%; top: 9px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; background: var(--off); opacity: 0; transition: left .12s linear; }
+  .live #dot { opacity: 1; }
+  .good #dot { background: var(--good); }
+  .good .meter i { border-color: var(--good); }
+  #hint { min-height: 2.5em; font-size: 23px; font-weight: 600; line-height: 1.25; display: grid; place-items: center; }
+
+  .strings { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  .strings button { height: 88px; border-radius: 14px; background: var(--panel); font-size: 25px; font-weight: 700; padding: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; line-height: 1.1; border: 3px solid transparent; }
+  .strings button span { height: 18px; font-size: 17px; line-height: 18px; color: var(--good); }
+  .strings button b { display: block; height: 12px; width: var(--w); background: var(--soft); border-radius: 2px; }
+  .strings .now { border-color: var(--off); }
+  .good .strings .now { border-color: var(--good); }
+  .strings .locked { background: var(--text); color: #14171c; }
+
+  #start { position: fixed; inset: 0; z-index: 2; width: 100%; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 32px; }
+  #start[hidden] { display: none; }
+  #start .round { width: 190px; height: 190px; border-radius: 50%; background: var(--good); color: #08240f; font-size: 34px; font-weight: 700; display: grid; place-items: center; }
+  #start p { font-size: 18px; color: var(--soft); max-width: 320px; line-height: 1.4; }
+  #start p.error { color: var(--off); }
+
+  @media (max-height: 520px) {
+    main { max-width: 760px; gap: 4px; padding-top: 10px; padding-bottom: 10px; }
+    .switch button { min-height: 38px; } .strings button { height: 58px; } .strings button b { height: 8px; }
+    .strings button span { height: 14px; line-height: 14px; font-size: 14px; }
+    #note { font-size: 24vh; } .meter { margin: 4px 12px; } #hint { min-height: 1.3em; font-size: 19px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="switch" role="group" aria-label="Instrument">
+    <button data-instrument="guitar">Guitar</button>
+    <button data-instrument="bass">Bass</button>
+  </div>
+  <div class="reading">
+    <div id="note" aria-hidden="true">♪</div>
+    <div class="meter" aria-hidden="true"><i></i><div id="dot"></div></div>
+    <div id="hint" role="status">Play any string</div>
+  </div>
+  <div class="strings" id="strings" role="group" aria-label="Strings"></div>
+</main>
+<button id="start"><span class="round">Start</span><p id="message">Allow the microphone when asked.<br>Sound never leaves your phone.</p></button>
+
+<script src="pitch.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const { INSTRUMENTS, cents, detectPitch, rangeFor, nearestString } = Pitch;
+const IN_TUNE = 5, STAY_IN_TUNE = 8, METER_CENTS = 50; // in cents (100 = one fret)
+
+let instrument = 'guitar';
+try { if (localStorage.getItem('instrument') === 'bass') instrument = 'bass'; } catch {}
+let locked = null, current = null, candidate = null, candidateCount = 0;
+let recent = [], good = false, goodCount = 0, lastHeard = 0, done = new Set();
+let audio, stream, analyser, lowCut, samples, starting = false, lastCheck = 0;
+
+function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
+
+function drawStrings() {
+  const thick = instrument === 'bass' ? [11, 9, 7, 5] : [7, 6, 5, 4, 3, 2];
+  const box = $('strings');
+  box.textContent = '';
+  INSTRUMENTS[instrument].forEach(([name], i) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<b style="--w:${thick[i]}px"></b>${name}<span></span>`;
+    b.onclick = () => { locked = locked === i ? null : i; clearReading(); };
+    box.append(b);
+  });
+  document.querySelectorAll('[data-instrument]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.instrument === instrument));
+}
+
+function paintStrings() {
+  [...$('strings').children].forEach((b, i) => {
+    b.classList.toggle('now', i === current);
+    b.classList.toggle('locked', i === locked);
+    b.setAttribute('aria-pressed', i === locked);
+    const count = INSTRUMENTS[instrument].length;
+    b.setAttribute('aria-label', `String ${count - i}, ${INSTRUMENTS[instrument][i][0]}${done.has(i) ? ', in tune' : ''}`);
+    setText(b.lastChild, done.has(i) ? '✓' : '');
+  });
+}
+
+function clearReading() {
+  current = candidate = null;
+  recent = []; good = false; goodCount = candidateCount = 0;
+  document.body.classList.remove('live', 'good');
+  const name = locked === null ? null : INSTRUMENTS[instrument][locked][0];
+  setText($('note'), name || '♪');
+  setText($('hint'), name ? `Play the ${name} string (tap it again to undo)` : 'Play any string');
+  paintStrings();
+}
+
+function showPitch(freq, now) {
+  const index = locked === null ? nearestString(freq, instrument) : locked;
+  if (Math.abs(cents(freq, INSTRUMENTS[instrument][index][1])) > 900) return;
+  // A new string must be heard three times in a row before the screen changes.
+  if (index !== current) {
+    candidateCount = index === candidate ? candidateCount + 1 : 1;
+    candidate = index;
+    if (candidateCount < 3) return;
+    current = index; recent = []; good = false; goodCount = 0;
+  }
+  candidate = null; candidateCount = 0;
+  lastHeard = now;
+  recent.push(cents(freq, INSTRUMENTS[instrument][index][1]));
+  if (recent.length > 5) recent.shift();
+  const off = [...recent].sort((a, b) => a - b)[recent.length >> 1];
+
+  good = Math.abs(off) <= (good ? STAY_IN_TUNE : IN_TUNE);
+  goodCount = good ? goodCount + 1 : 0;
+  if (goodCount >= 6) done.add(index);
+  else if (!good) done.delete(index);
+
+  document.body.classList.add('live');
+  document.body.classList.toggle('good', good);
+  setText($('note'), INSTRUMENTS[instrument][index][0]);
+  $('dot').style.left = 50 + Math.max(-50, Math.min(50, (off / METER_CENTS) * 50)) + '%';
+  setText($('hint'), good ? 'In tune ✓' : off < 0 ? 'Too low: tighten ↑' : 'Too high: loosen ↓');
+  paintStrings();
+}
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (!analyser || audio.state !== 'running' || now - lastCheck < 60) return;
+  lastCheck = now;
+  analyser.getFloatTimeDomainData(samples);
+  const r = detectPitch(samples, audio.sampleRate, ...rangeFor(instrument));
+  if (r) showPitch(r.freq, now);
+  else if (current !== null && now - lastHeard > 2500) clearReading();
+}
+
+function showStart(text, isError) {
+  $('message').textContent = text;
+  $('message').className = isError ? 'error' : '';
+  $('start').hidden = false;
+}
+
+async function start() {
+  if (starting) return;
+  starting = true;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    const resumed = audio.resume(); // must begin inside the tap on iPhone
+    stream?.getTracks().forEach((t) => t.stop());
+    // Phone voice clean-up treats a held note as noise, so it is switched off.
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    await resumed;
+    lowCut?.disconnect();
+    lowCut = audio.createBiquadFilter();
+    lowCut.type = 'highpass';
+    lowCut.frequency.value = 25;
+    analyser = audio.createAnalyser();
+    analyser.fftSize = audio.sampleRate > 64000 ? 16384 : audio.sampleRate > 32000 ? 8192 : 4096;
+    samples = new Float32Array(analyser.fftSize);
+    const mute = audio.createGain();
+    mute.gain.value = 0;
+    audio.createMediaStreamSource(stream).connect(lowCut).connect(analyser).connect(mute).connect(audio.destination);
+    stream.getAudioTracks()[0].onended = () => showStart('The microphone stopped. Tap to start again.');
+    $('start').hidden = true;
+    clearReading();
+    keepAwake();
+  } catch (e) {
+    if (e.name === 'NotAllowedError') showStart('The microphone is blocked. Allow it for this page in your browser settings, then tap Start.', true);
+    else if (e.name === 'NotFoundError') showStart('No microphone found.', true);
+    else if (e.message === 'unsupported') showStart('This browser can’t use the microphone. Open the page in Safari or Chrome.', true);
+    else showStart('The microphone didn’t start. Close other apps using it, then tap Start.', true);
+  } finally { starting = false; }
+}
+
+async function keepAwake() { try { await navigator.wakeLock?.request('screen'); } catch {} }
+
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !stream) return;
+  keepAwake();
+  // Phones pause the microphone in the background; ask for a tap if it doesn't come back.
+  audio.resume().catch(() => {});
+  setTimeout(() => {
+    const track = stream.getAudioTracks()[0];
+    if (audio.state !== 'running' || track.readyState !== 'live' || track.muted) showStart('Tap to start again.');
+  }, 700);
+});
+
+document.querySelectorAll('[data-instrument]').forEach((b) => (b.onclick = () => {
+  instrument = b.dataset.instrument;
+  try { localStorage.setItem('instrument', instrument); } catch {}
+  locked = null; done.clear();
+  drawStrings(); clearReading();
+}));
+$('start').onclick = start;
+drawStrings(); clearReading();
+requestAnimationFrame(loop);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

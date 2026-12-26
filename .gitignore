@@ -1,0 +1,4 @@
+# Private notes and local settings, never published
+project-*.md
+.claude/
+backups/
